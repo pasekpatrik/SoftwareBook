@@ -7,7 +7,7 @@ Software Book je statická studijní webová příručka určená k rychlé orie
 - **Hlavní přehled** — Linux CLI, conventional commity, GoF návrhové vzory a React patterny.
 - **Unix Operating Systems** — studijní tahák k předmětu UOP o shellu, uživatelích, procesech, úložištích, systemd, balíčcích a sítích.
 - **Praktická laboratoř** — postupné příkazy a ověření konfigurace routeru, VLAN, DHCP, NAT/PAT, podsítí a zachytávání provozu ve Wiresharku.
-- **Laboratorní úlohy** — praktické návodné materiály pro Port Security, DHCP Snooping, DAI, IP Source Guard a site-to-site IPsec VPN.
+- **Laboratorní úlohy** — praktické návodné materiály pro Port Security, DHCP Snooping, DAI, IP Source Guard, site-to-site IPsec VPN, WireGuard a zabezpečení VoIP komunikace.
 
 ## Struktura projektu
 
@@ -17,6 +17,7 @@ Software Book je statická studijní webová příručka určená k rychlé orie
 - `lab1.html` — úloha o zabezpečení přepínače.
 - `lab2.html` — úloha o virtuálních privátních sítích IPsec.
 - `lab3.html` — úloha o vzdáleném přístupu pomocí WireGuard VPN.
+- `lab4.html` — úloha o zabezpečení VoIP komunikace pomocí SIP, SIPS a SRTP.
 - `styles.css` — společný vzhled, layout a responzivní styly.
 - `clipboard.js` — kopírování příkazů a reakce tlačítek.
 - `docs/` — původní laboratorní zadání ve formátu PDF.

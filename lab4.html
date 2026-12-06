@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Příprava k laboratorní úloze 4: zabezpečení VoIP komunikace SIP a SRTP na Asterisku a telefonech SPA-514G.">
+    <title>Úloha 4 · Zabezpečení VoIP | Software Book</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <aside class="sidebar" aria-label="Navigace úlohy">
+        <a class="brand" href="index.html">Software Book</a>
+        <p class="brand-note">Kryptografie a bezpečnost</p>
+        <a class="back-link" href="lab.html">← Přehled laboratorních příkazů</a>
+        <a class="back-link" href="lab2.html">Úloha 2 · IPsec VPN</a>
+        <a class="back-link" href="lab3.html">Úloha 3 · WireGuard</a>
+        <nav>
+            <p class="nav-title">Úloha 4 · Zabezpečení VoIP</p>
+            <ul>
+                <li><a href="#cile">Cíle a teorie</a></li>
+                <li><a href="#topologie">Topologie a adresy</a></li>
+                <li><a href="#priprava">Připojení a switch</a></li>
+                <li><a href="#asterisk">Konfigurace Asterisku</a></li>
+                <li><a href="#scenare">Čtyři scénáře</a></li>
+                <li><a href="#telefony">Základní nastavení telefonů</a></li>
+                <li><a href="#srtp">Nastavení SRTP</a></li>
+                <li><a href="#sips">Nastavení SIPS</a></li>
+                <li><a href="#mereni">Postup měření</a></li>
+                <li><a href="#obnova">Obnovení pracoviště</a></li>
+            </ul>
+        </nav>
+    </aside>
+
+    <main>
+        <header class="page-header">
+            <p class="eyebrow">Kryptografie a síťová bezpečnost · B0M32KSB</p>
+            <h1>Úloha 4: Zabezpečení VoIP komunikace</h1>
+            <p class="intro">Prakticky ověř odposlech VoIP a porovnej čtyři kombinace ochrany signalizace SIP a hlasového toku RTP pomocí SIPS a SRTP.</p>
+            <p><a href="docs/lab4.pdf" target="_blank" rel="noopener">Otevřít původní zadání (PDF)</a></p>
+            <nav class="quick-links" aria-label="Rychlé odkazy">
+                <a href="#topologie">Adresy</a>
+                <a href="#priprava">Switch</a>
+                <a href="#asterisk">Asterisk</a>
+                <a href="#scenare">Scénáře</a>
+                <a href="#telefony">Telefony</a>
+                <a href="#mereni">Měření</a>
+                <a href="#obnova">Obnova</a>
+            </nav>
+        </header>
+
+        <div class="callout warning"><strong>Pracoviště určuje x.</strong> Hodnota <code>x</code> se liší podle schématu: telefony mají <code>10.20.5.18x/24</code>, Asterisk <code>10.20.5.20x/24</code>. Telefon vlevo u okna má číslo <code>1001</code>, telefon vpravo u dveří <code>1002</code>.</div>
+
+        <header class="section-heading" id="cile">
+            <h2>Cíle a teoretický základ</h2>
+            <p>VoIP hovor má signalizační část a hlasový tok. Bez ochrany lze obě části zachytit a přehrát ve Wiresharku.</p>
+        </header>
+        <article class="topic">
+            <ul>
+                <li><strong>SIP</strong> signalizuje registraci, vytočení, navázání a ukončení hovoru.</li>
+                <li><strong>RTP</strong> přenáší hlasová média; <strong>SRTP</strong> tato média šifruje a chrání integritu.</li>
+                <li><strong>SIPS</strong> chrání signalizační spojení transportem TLS.</li>
+                <li>IP telefony jsou napájeny přes PoE z přepínače, proto se odposlech realiza přes Cisco <strong>Port Monitor</strong> a nikoli vložený HUB.</li>
+            </ul>
+            <div class="callout">Domácí příprava: zopakuj si rekonstrukci VoIP hovoru ve Wiresharku, věci s SRTP a SIPS, editaci souboru <code>nano</code> a základní souborové příkazy Linuxu (<code>ls</code>, <code>cp</code>, <code>mv</code>).</div>
+        </article>
+
+        <header class="section-heading" id="topologie">
+            <h2>Topologie a adresní plán</h2>
+            <p>IP telefon a PC spoj s Catalystem podle schématu. Výchozí brána je <code>10.20.5.1</code>.</p>
+        </header>
+        <article class="topic">
+            <div class="table-wrap"><table>
+                <thead><tr><th>Zařízení / rozhraní</th><th>Adresa</th><th>Port přepínače</th><th>Účel</th></tr></thead>
+                <tbody>
+                    <tr><td>SPA-514G vlevo · SW</td><td><code>10.20.5.18x/24</code></td><td><code>Fa0/1</code></td><td>Telefon <code>1001</code></td></tr>
+                    <tr><td>SPA-514G vpravo · SW</td><td><code>10.20.5.18x/24</code></td><td><code>Fa0/2</code></td><td>Telefon <code>1002</code></td></tr>
+                    <tr><td>Asterisk · 714 Rx-02</td><td><code>10.20.5.20x/24</code></td><td><code>Fa0/7</code></td><td>PBX/signalizace a proxy</td></tr>
+                    <tr><td>PC-vpravo · NIC2</td><td>Podle pracoviště</td><td><code>Fa0/8</code></td><td>Zachytávací PC/monitor</td></tr>
+                    <tr><td>PC-vlevo · NIC1</td><td>DHCP fakultní síť</td><td>—</td><td>Správa telefonu přes SSH/HTTP</td></tr>
+                    <tr><td>Gateway</td><td><code>10.20.5.1/24</code></td><td>—</td><td>Výchozí brána laboratoře</td></tr>
+                </tbody>
+            </table></div>
+            <div class="callout warning">Hodnota <code>x</code> je stejná nebo podle schématu jen pro adresy všech zařízení. Vždy ověř konkrétní označení pracoviště, protože cvičení pracuje s více fyzickými rozestaveními.</div>
+        </article>
+
+        <header class="section-heading" id="priprava">
+            <h2>1–4. Připojení a konfigurace přepínače</h2>
+            <p>Přepoj telefony a PC podle schématu, potom nastav Catalyst tak, aby kopíroval provoz portů 1 a 2 na port 8.</p>
+        </header>
+        <article class="topic">
+            <ol>
+                <li>Připoj SPA-514G vlevo do <code>Fa0/1</code>, SPA-514G vpravo do <code>Fa0/2</code>, PC-vpravo přes NIC2 do <code>Fa0/8</code> a Asterisk přes <code>Fa0/7</code>.</li>
+                <li>Na PC-vpravo spusť Wireshark na NIC2. Zachytávací provoz bude přepínačem kopírován na port 8.</li>
+                <li>Přes konzolu Catalystu ověř a případně smaž starou konfiguraci a VLAN databázi.</li>
+            </ol>
+            <div class="command-list">
+                <div class="command-row"><code>enable</code><button class="copy-button" type="button">Kopírovat</button><p>Přejde z uživatelského režimu do privilegovaného režimu <code>Switch#</code>.</p></div>
+                <div class="command-row"><code>configure terminal</code><button class="copy-button" type="button">Kopírovat</button><p>Otevře globální konfigurační režim přepínače.</p></div>
+                <div class="command-row"><code>no spanning-tree vlan 1</code><button class="copy-button" type="button">Kopírovat</button><p>Podle zadání vypne Spanning-Tree na VLAN 1.</p></div>
+                <div class="command-row"><code>line console 0</code><button class="copy-button" type="button">Kopírovat</button><p>Přejde do nastavení konzolové linky.</p></div>
+                <div class="command-row"><code>logging synchronous</code><button class="copy-button" type="button">Kopírovat</button><p>Nastaví synchronní výpis konzolových zpráv.</p></div>
+                <div class="command-row"><code>exit</code><button class="copy-button" type="button">Kopírovat</button><p>Vrátí se o úroveň výše.</p></div>
+                <div class="command-row"><code>monitor session 1 source interface fa0/1</code><button class="copy-button" type="button">Kopírovat</button><p>Nastaví port telefonu vlevo jako zdroj monitorované relace 1.</p></div>
+                <div class="command-row"><code>monitor session 1 source interface fa0/2</code><button class="copy-button" type="button">Kopírovat</button><p>Přidá jako zdroj také port telefonu vpravo.</p></div>
+                <div class="command-row"><code>monitor session 1 destination interface fa0/8</code><button class="copy-button" type="button">Kopírovat</button><p>Nastaví port PC-vpravo jako cílový port zachytávání.</p></div>
+                <div class="command-row"><code>show monitor-session 1</code><button class="copy-button" type="button">Kopírovat</button><p>Zobrazí zdrojové a cílové rozhraní monitorovací relace.</p></div>
+                <div class="command-row"><code>show vlan</code><button class="copy-button" type="button">Kopírovat</button><p>Ověří přiřazení portů do VLAN. Porty musí být ve VLAN 1.</p></div>
+            </div>
+            <p class="copy-status" aria-live="polite"></p>
+            <div class="callout warning"><strong>Vynulování switchu:</strong> pokud existuje stará konfigurace, použij <code>erase startup-config</code>, <code>delete flash:vlan.dat</code> a <code>reload</code>. Pak ověř, že všechny porty patří do VLAN 1.</div>
+            <div class="command-list">
+                <div class="command-row"><code>erase startup-config</code><button class="copy-button" type="button">Kopírovat</button><p>Smaže uloženou startovací konfiguraci Catalystu před laboratorním restartem.</p></div>
+                <div class="command-row"><code>delete flash:vlan.dat</code><button class="copy-button" type="button">Kopírovat</button><p>Odebere uloženou databázi VLAN; potvrď výzvu podle promptu.</p></div>
+                <div class="command-row"><code>reload</code><button class="copy-button" type="button">Kopírovat</button><p>Restartuje přepínač. Při dotazu na uložení změn zvol <code>no</code>, pokud zadání požaduje vynulování.</p></div>
+            </div>
+        </article>
+
+        <header class="section-heading" id="asterisk">
+            <h2>5–6. Připojení k Asterisku</h2>
+            <p>SSH spojení do PBX otevřeš pomocí PuTTY na adrese <code>10.20.5.20x</code>.</p>
+        </header>
+        <article class="topic">
+            <div class="command-list">
+                <div class="command-row"><code>student</code><button class="copy-button" type="button">Kopírovat</button><p>Vstupní uživatelské jméno PuTTY i heslo jsou <code>student</code>.</p></div>
+                <div class="command-row"><code>sudo asterisk -r</code><button class="copy-button" type="button">Kopírovat</button><p>Připojí se do běžící konzole Asterisku. Ukončení je <code>Ctrl-c</code>.</p></div>
+                <div class="command-row"><code>sudo asterisk -vvvr</code><button class="copy-button" type="button">Kopírovat</button><p>Spustí konzoli Asterisku s detailnějším laděním.</p></div>
+                <div class="command-row"><code>sip show peers</code><button class="copy-button" type="button">Kopírovat</button><p>Zobrazí registrované SIP účastníky <code>1001</code> a <code>1002</code> a stav registrace.</p></div>
+                <div class="command-row"><code>sip show channels</code><button class="copy-button" type="button">Kopírovat</button><p>Zobrazí aktivní SIP kanály a probíhající volání.</p></div>
+            </div>
+            <p class="copy-status" aria-live="polite"></p>
+            <div class="callout">V shellu Asterisku příkazy zadávej bez <code>sudo</code>. Systémový shell Linuxu a Asterisk CLI jsou oddělené; ukonči konzoli <code>Ctrl-c</code>.</div>
+        </article>
+
+        <header class="section-heading" id="scenare">
+            <h2>Scénáře Asterisku</h2>
+            <p>Čtyři předkonfigurované skripty mění zabezpečení ústředny. Skripty najdeš v domovském adresáři uživatele <code>/home/student</code>.</p>
+        </header>
+        <article class="topic">
+            <div class="table-wrap"><table>
+                <thead><tr><th>Scénář</th><th>Signalizace SIP</th><th>Hlasový tok RTP</th><th>Skript</th></tr></thead>
+                <tbody>
+                    <tr><td>1</td><td>Nezabezpečená</td><td>Nezabezpečený RTP</td><td><code>./voip-nosec.sh</code></td></tr>
+                    <tr><td>2</td><td>Nezabezpečená</td><td>Zabezpečený SRTP</td><td><code>./voip-srtp.sh</code></td></tr>
+                    <tr><td>3</td><td>Zabezpečená SIPS/TLS</td><td>Zabezpečený SRTP</td><td><code>./voip-sips+srtp.sh</code></td></tr>
+                    <tr><td>4</td><td>Zabezpečená SIPS/TLS</td><td>Nezabezpečený RTP</td><td><code>./voip-sips.sh</code></td></tr>
+                </tbody>
+            </table></div>
+            <div class="command-list">
+                <div class="command-row"><code>ls /home/student</code><button class="copy-button" type="button">Kopírovat</button><p>Zobrazí dostupné konfigurační skripty Asterisku.</p></div>
+                <div class="command-row"><code>./voip-nosec.sh</code><button class="copy-button" type="button">Kopírovat</button><p>Aktivuje scénář 1: SIP i RTP nejsou chráněny.</p></div>
+                <div class="command-row"><code>./voip-srtp.sh</code><button class="copy-button" type="button">Kopírovat</button><p>Aktivuje scénář 2: hlasový tok je šifrován SRTP.</p></div>
+                <div class="command-row"><code>./voip-sips+srtp.sh</code><button class="copy-button" type="button">Kopírovat</button><p>Aktivuje scénář 3: SIPS chrání signální provoz a SRTP hlas.</p></div>
+                <div class="command-row"><code>./voip-sips.sh</code><button class="copy-button" type="button">Kopírovat</button><p>Aktivuje scénář 4: SIPS chrání signál, RTP zůstává nešifrováno.</p></div>
+            </div>
+            <p class="copy-status" aria-live="polite"></p>
+            <div class="callout warning">Po změně scénáře nastav na obou telefonech odpovídající SRTP a SIPS nastavení. Jinak se hovor nemusí registrovat nebo se z něj vytvoří jiný režim.</div>
+        </article>
+
+        <header class="section-heading" id="telefony">
+            <h2>Reset a základní nastavení telefonu</h2>
+            <p>Nejdřív vynuluj telefony do továrního nastavení, potom nastav statickou síťovou adresu a Proxy server.</p>
+        </header>
+        <article class="topic">
+            <h3>Reset do továrního nastavení</h3>
+            <ol>
+                <li>Stiskni systémové menu, tlačítko má tvar obálky s ohnutým růžkem.</li>
+                <li>Otevři položku <strong>Menu 14</strong> a potvrď reset tlačítkem <strong>OK</strong>.</li>
+            </ol>
+            <h3 style="margin-top: 1.5rem">Statická síťová konfigurace z menu telefonu</h3>
+            <div class="table-wrap"><table>
+                <thead><tr><th>Položka</th><th>Hodnota</th><th>Potvrzení</th></tr></thead>
+                <tbody>
+                    <tr><td>Menu 9–1</td><td><code>Static</code></td><td>EDIT, OK</td></tr>
+                    <tr><td>Menu 9–7</td><td><code>Yes</code></td><td>EDIT, OK</td></tr>
+                    <tr><td>Menu 9–8</td><td><code>10.20.5.18x</code></td><td>x podle schématu</td></tr>
+                    <tr><td>Menu 9–9</td><td><code>255.255.255.0</code></td><td>/24</td></tr>
+                    <tr><td>Menu 9–10</td><td><code>10.20.5.1</code></td><td>Potvrď <strong>SAVE</strong></td></tr>
+                    <tr><td>Menu 13</td><td>Restart telefonu</td><td>Potvrď <strong>OK</strong></td></tr>
+                </tbody>
+            </table></div>
+            <h3 style="margin-top: 1.5rem">Registrace přes webové rozhraní</h3>
+            <ol>
+                <li>Otevři <code>http://10.20.5.18x/</code>, přihlaš se <strong>Admin login</strong> a přepni na <strong>Advanced</strong>.</li>
+                <li>Na kartě <strong>Ext1</strong> nastav Proxy: <code>10.20.5.20x</code>, Register: <code>YES</code>.</li>
+                <li>Pro telefon vlevo nastav Display Name/User ID/Password na <code>1001</code> a heslo ze <code>secret=</code> pro sekci <code>[1001]</code>.</li>
+                <li>Pro telefon vpravo nastav <code>1002</code> a odpovídající heslo ze sekce <code>[1002]</code>.</li>
+                <li>Do SRTP Private Key zadej <code>123456</code> a odešli nastavení tlačítkem <strong>Submit All Changes</strong>.</li>
+            </ol>
+            <div class="command-list">
+                <div class="command-row"><code>nano /etc/asterisk/sip.conf</code><button class="copy-button" type="button">Kopírovat</button><p>Otevře konfiguraci SIP účastníků. Heslo najdeš pod <code>[1001]</code> nebo <code>[1002]</code> u položky <code>secret=</code>.</p></div>
+                <div class="command-row"><code>grep -n "secret=" /etc/asterisk/sip.conf</code><button class="copy-button" type="button">Kopírovat</button><p>Najde hesla účastníků <code>1001</code> a <code>1002</code>. Hesla nezveřejňuj mimo laboratoř.</p></div>
+                <div class="command-row"><code>123456</code><button class="copy-button" type="button">Kopírovat</button><p>Hodnota laboratořního SRTP Private Key, kterou zadávej do obou telefonů podle PDF zadání.</p></div>
+            </div>
+            <p class="copy-status" aria-live="polite"></p>
+            <div class="callout warning"><strong>CHECKPOINT:</strong> Po registraci musí na každém telefonu zeleně svítět všechna čtyři tlačítka vedle displeje. Oranžové tlačítko znamená, že telefon není zaregistrován k Asterisku.</div>
+        </article>
+
+        <header class="section-heading" id="srtp">
+            <h2>Nastavení SRTP na telefonech</h2>
+            <p>SRTP zapni pouze pro scénáře 2 a 3. Ve stejném období nastav způsob dojednání klíče na <code>s-descriptor</code>.</p>
+        </header>
+        <article class="topic">
+            <ol>
+                <li>Přihlaš se do webového rozhraní telefonu jako <strong>Admin login → Advanced</strong>.</li>
+                <li>Na kartě <strong>User</strong> otevři <strong>Supplementary Services</strong>.</li>
+                <li>U <strong>Secure Call Settings</strong> nastav <code>YES</code> a odešli změnu tlačítkem <strong>Submit All Changes</strong>.</li>
+                <li>Na kartě <strong>SIP</strong> nastav u <strong>SRTP Method</strong> hodnotu <code>s-descriptor</code>.</li>
+            </ol>
+            <div class="callout"><strong>Scénáře 1 a 4:</strong> Secure Call Settings a SRTP Method musí být vypnuté/nenastavené. <strong>Scénáře 2 a 3:</strong> zapni Secure Call Settings i SRTP Method <code>s-descriptor</code>.</div>
+        </article>
+
+        <header class="section-heading" id="sips">
+            <h2>Nastavení SIPS na telefonech</h2>
+            <p>SIPS transport TLS použij pouze pro scénáře 3 a 4.</p>
+        </header>
+        <article class="topic">
+            <ol>
+                <li>Přihlaš se do webového rozhraní jako <strong>Admin login → Advanced</strong>.</li>
+                <li>Otevři kartu <strong>Ext1 → SIP Settings</strong>.</li>
+                <li>U položky <strong>SIP Transport</strong> zvol <code>TLS</code>.</li>
+                <li>Odešli změnu tlačítkem <strong>Submit All Changes</strong>.</li>
+            </ol>
+            <div class="callout"><strong>Scénáře 1 a 2:</strong> neaktivuj TLS/SIPS. <strong>Scénáře 3 a 4:</strong> nastav SIP Transport na <code>TLS</code> na obou telefonech.</div>
+        </article>
+
+        <header class="section-heading" id="mereni">
+            <h2>7–11. Postup měření a analýza hovorů</h2>
+            <p>Nejprve aktivuj každý scénář na Asterisku i telefonech, potom proveď testovací hovor a zachycený tok analyzuj ve Wiresharku.</p>
+        </header>
+        <article class="topic">
+            <h3>Čísla a testovací hlásky</h3>
+            <ul>
+                <li><code>1001</code> · telefon vlevo u okna</li>
+                <li><code>1002</code> · telefon vpravo u dveří</li>
+                <li><code>100</code> · echo-test: po přehrání hlásky lze testovat zpoždění, hovor ukonči <code>#</code></li>
+                <li><code>200</code> · testovací hláska; hovor se ukončí automaticky</li>
+            </ul>
+            <ol>
+                <li>Na PC-vpravo začni zachytávat provoz na NIC2 a zapni monitor na portu 8.</li>
+                <li>Aktivuj Scénář 1 a ověř registraci obou telefonů pomocí <code>sip show peers</code>.</li>
+                <li>Proveď hovor mezi <code>1001</code> a <code>1002</code> nebo na <code>100</code>/<code>200</code>, potom hovor ukonči.</li>
+                <li>Ve Wiresharku najdi SIP, RTP a RTCP, zrekonstruuj hovor přes <strong>Telephony → VoIP Calls</strong> a přehraj mediální tok.</li>
+                <li>Opakuj měření po aktivaci scénářů 2, 3 a 4. Před každým měřením oprav nastavení SRTP/SIPS na obou telefonech.</li>
+            </ol>
+            <div class="command-list">
+                <div class="command-row"><code>sip</code><button class="copy-button" type="button">Kopírovat</button><p>Zobrazovací filtr ve Wiresharku pro SIP signalizaci.</p></div>
+                <div class="command-row"><code>rtp</code><button class="copy-button" type="button">Kopírovat</button><p>Zobrazovací filtr pro RTP hlasový tok.</p></div>
+                <div class="command-row"><code>rtcp</code><button class="copy-button" type="button">Kopírovat</button><p>Zobrazí kontrolní paket RTCP hlásící údaje o RTP toku.</p></div>
+                <div class="command-row"><code>sip || rtp || rtcp</code><button class="copy-button" type="button">Kopírovat</button><p>Souhrnný zobrazovací filtr pro analýzu signalizace i hlasu.</p></div>
+            </div>
+            <p class="copy-status" aria-live="polite"></p>
+            <div class="callout warning"><strong>Kontrolní otázky:</strong> Odpověz, zda se ve scénáři 2 změnila reprezentace hlasových dat a RTP lze odposlechnout. Ve scénáři 4 posuď, zda ochrana pouze SIP/SIPS skryje obsah signálu, ale stále umožní zachytit RTP hlas.</div>
+        </article>
+
+        <header class="section-heading" id="obnova">
+            <h2>12. Obnovení původního stavu</h2>
+            <p>Po měření vrať přepínač i telefony do původního laboratorního nastavení.</p>
+        </header>
+        <article class="topic">
+            <ol>
+                <li>Odstraň nebo vypni monitorovací relaci na Catalystu.</li>
+                <li>Smaž startovací konfiguraci přepínače a VLAN databázi.</li>
+                <li>Restartuj Catalyst a oba telefony.</li>
+                <li>Odpoj kabeláž podle pokynů cvičícího a zavři PuTTY/Wireshark.</li>
+            </ol>
+            <div class="command-list">
+                <div class="command-row"><code>no monitor session 1</code><button class="copy-button" type="button">Kopírovat</button><p>Odebere laboratorní monitorovací relaci 1.</p></div>
+                <div class="command-row"><code>erase startup-config</code><button class="copy-button" type="button">Kopírovat</button><p>Smaže uloženou startovací konfiguraci přepínače.</p></div>
+                <div class="command-row"><code>delete flash:vlan.dat</code><button class="copy-button" type="button">Kopírovat</button><p>Smaže VLAN databázi před restartem.</p></div>
+                <div class="command-row"><code>reload</code><button class="copy-button" type="button">Kopírovat</button><p>Restartuje přepínač do původního stavu. Při dotazu na uložení zvol <code>no</code>, pokud zadání požaduje neukládat konfiguraci.</p></div>
+            </div>
+            <p class="copy-status" aria-live="polite"></p>
+            <div class="callout warning"><strong>Neukládej laboratorní konfiguraci.</strong> Před odchodem ověř <code>show monitor-session 1</code>, že monitorovací relace neexistuje, a vrať všechny kabely do původního pracovního stavu.</div>
+        </article>
+
+        <footer>
+            Postup vychází z <code>docs/lab4.pdf</code>. Používaná zařízení jsou Cisco Catalyst 3560, dva IP telefony SPA-514G, PBX Asterisk a dvě pracovní stanice. Odkazy na SRTP a manuál SPA-514G jsou uvedené v původním PDF zadání.
+        </footer>
+    </main>
+    <script src="clipboard.js"></script>
+</body>
+</html>
